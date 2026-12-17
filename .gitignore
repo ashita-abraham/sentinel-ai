@@ -249,3 +249,7 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# CI scan smoke-test output
+backend/vulnerable.json
+backend/secure.json

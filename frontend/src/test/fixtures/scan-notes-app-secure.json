@@ -1,0 +1,29 @@
+{
+  "scan_id": "c6409543-0a50-4b6f-b451-b7fdeb9974e6",
+  "status": "completed",
+  "sample": {
+    "id": "notes-app-secure",
+    "name": "Notes app",
+    "app": "notes-app",
+    "variant": "secure",
+    "language": "python",
+    "description": "The same notes store with both bugs fixed using parameterized queries and input validation."
+  },
+  "scanner": {
+    "name": "bandit",
+    "version": "1.9.4",
+    "rules": ["B608"]
+  },
+  "started_at": "2026-12-17T03:57:32.362160Z",
+  "completed_at": "2026-12-17T03:57:32.529495Z",
+  "duration_ms": 166,
+  "files_scanned": 2,
+  "total_findings": 0,
+  "severity_counts": {
+    "high": 0,
+    "medium": 0,
+    "low": 0
+  },
+  "findings": [],
+  "warnings": []
+}

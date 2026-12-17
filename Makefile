@@ -1,6 +1,6 @@
 # Developer shortcuts. Each target is a thin wrapper so the underlying
 # commands stay visible and can be run by hand.
-.PHONY: install dev-backend dev-frontend lint format test check
+.PHONY: install dev-backend dev-frontend lint format test check scan
 
 install:  ## Install backend and frontend dependencies
 	cd backend && uv sync
@@ -26,3 +26,6 @@ test:  ## Unit and API tests
 
 check: lint test  ## Everything CI runs except the audit and secret scan
 	cd frontend && pnpm build
+
+scan:  ## Scan a sample from the command line, e.g. make scan SAMPLE=notes-app-secure
+	cd backend && uv run python -m sentinel_api.scanning $(or $(SAMPLE),notes-app-vulnerable)

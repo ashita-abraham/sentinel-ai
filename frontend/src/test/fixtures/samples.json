@@ -1,0 +1,20 @@
+{
+  "samples": [
+    {
+      "id": "notes-app-vulnerable",
+      "name": "Notes app",
+      "app": "notes-app",
+      "variant": "vulnerable",
+      "language": "python",
+      "description": "Multi-user notes store on SQLite with two seeded SQL injection bugs (sqli-001 in search, sqli-002 in delete)."
+    },
+    {
+      "id": "notes-app-secure",
+      "name": "Notes app",
+      "app": "notes-app",
+      "variant": "secure",
+      "language": "python",
+      "description": "The same notes store with both bugs fixed using parameterized queries and input validation."
+    }
+  ]
+}

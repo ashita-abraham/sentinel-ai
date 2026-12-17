@@ -1,0 +1,174 @@
+{
+  "scan_id": "ad2e6ff8-4e0f-4d74-b99a-570731a7ea89",
+  "status": "completed",
+  "sample": {
+    "id": "notes-app-vulnerable",
+    "name": "Notes app",
+    "app": "notes-app",
+    "variant": "vulnerable",
+    "language": "python",
+    "description": "Multi-user notes store on SQLite with two seeded SQL injection bugs (sqli-001 in search, sqli-002 in delete)."
+  },
+  "scanner": {
+    "name": "bandit",
+    "version": "1.9.4",
+    "rules": ["B608"]
+  },
+  "started_at": "2026-12-17T03:57:31.730403Z",
+  "completed_at": "2026-12-17T03:57:31.949339Z",
+  "duration_ms": 217,
+  "files_scanned": 2,
+  "total_findings": 2,
+  "severity_counts": {
+    "high": 0,
+    "medium": 2,
+    "low": 0
+  },
+  "findings": [
+    {
+      "id": "F-414c750b2f87",
+      "category": {
+        "id": "sql-injection",
+        "name": "SQL injection",
+        "cwe_id": 89,
+        "cwe_url": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "severity": "medium",
+      "confidence": "low",
+      "rule": {
+        "scanner": "bandit",
+        "rule_id": "B608",
+        "rule_name": "hardcoded_sql_expressions",
+        "docs_url": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html"
+      },
+      "location": {
+        "file": "notes_app/store.py",
+        "start_line": 47,
+        "end_line": 47,
+        "column": 19
+      },
+      "scanner_message": "Possible SQL injection vector through string-based query construction.",
+      "evidence": [
+        {
+          "number": 45,
+          "text": "        # text, so a quote in it ends the string literal and the rest is",
+          "flagged": false
+        },
+        {
+          "number": 46,
+          "text": "        # parsed as SQL. ``' OR 1=1 --`` returns every user's notes.",
+          "flagged": false
+        },
+        {
+          "number": 47,
+          "text": "        query = f\"SELECT id, owner, title, body FROM notes WHERE owner = '{owner}' AND title LIKE '%{term}%'\"",
+          "flagged": true
+        },
+        {
+          "number": 48,
+          "text": "        rows = self._db.execute(query).fetchall()",
+          "flagged": false
+        },
+        {
+          "number": 49,
+          "text": "        return [Note(*row) for row in rows]",
+          "flagged": false
+        }
+      ],
+      "explanation": "The SQL statement is assembled with string formatting (f-string, % or +), so any value inserted into it becomes part of the SQL text. If that value can come from a user, a quote or keyword in it can change what the query does: read other users' rows, bypass a filter or modify data. Bandit matches the pattern statically; it does not know whether the inserted values are attacker-controlled.",
+      "remediation": {
+        "summary": "Pass values as bound parameters instead of formatting them into SQL.",
+        "steps": [
+          "Replace each inserted value with a placeholder (? for sqlite3, %s for psycopg) and pass the values as the second argument to execute().",
+          "For LIKE searches, add the % wildcards to the parameter value, not to the SQL text, and escape % and _ in user input if they should match literally.",
+          "Identifiers such as column names or sort order cannot be parameters: choose them from a fixed allowlist in code instead.",
+          "Validate types early, for example parse ids with int() before they reach the database layer."
+        ],
+        "references": [
+          {
+            "title": "OWASP SQL Injection Prevention Cheat Sheet",
+            "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+          },
+          {
+            "title": "Python sqlite3: How to use placeholders to bind values",
+            "url": "https://docs.python.org/3/library/sqlite3.html#sqlite3-placeholders"
+          }
+        ]
+      },
+      "exploitability": "not_assessed"
+    },
+    {
+      "id": "F-d146bb810df5",
+      "category": {
+        "id": "sql-injection",
+        "name": "SQL injection",
+        "cwe_id": 89,
+        "cwe_url": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "severity": "medium",
+      "confidence": "low",
+      "rule": {
+        "scanner": "bandit",
+        "rule_id": "B608",
+        "rule_name": "hardcoded_sql_expressions",
+        "docs_url": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html"
+      },
+      "location": {
+        "file": "notes_app/store.py",
+        "start_line": 56,
+        "end_line": 56,
+        "column": 21
+      },
+      "scanner_message": "Possible SQL injection vector through string-based query construction.",
+      "evidence": [
+        {
+          "number": 54,
+          "text": "        # %-formatted into the statement unquoted. ``0 OR 1=1`` turns the WHERE",
+          "flagged": false
+        },
+        {
+          "number": 55,
+          "text": "        # clause into \"owner matches, or always true\" and deletes every note.",
+          "flagged": false
+        },
+        {
+          "number": 56,
+          "text": "        statement = \"DELETE FROM notes WHERE owner = '%s' AND id = %s\" % (owner, note_id)",
+          "flagged": true
+        },
+        {
+          "number": 57,
+          "text": "        cursor = self._db.execute(statement)",
+          "flagged": false
+        },
+        {
+          "number": 58,
+          "text": "        self._db.commit()",
+          "flagged": false
+        }
+      ],
+      "explanation": "The SQL statement is assembled with string formatting (f-string, % or +), so any value inserted into it becomes part of the SQL text. If that value can come from a user, a quote or keyword in it can change what the query does: read other users' rows, bypass a filter or modify data. Bandit matches the pattern statically; it does not know whether the inserted values are attacker-controlled.",
+      "remediation": {
+        "summary": "Pass values as bound parameters instead of formatting them into SQL.",
+        "steps": [
+          "Replace each inserted value with a placeholder (? for sqlite3, %s for psycopg) and pass the values as the second argument to execute().",
+          "For LIKE searches, add the % wildcards to the parameter value, not to the SQL text, and escape % and _ in user input if they should match literally.",
+          "Identifiers such as column names or sort order cannot be parameters: choose them from a fixed allowlist in code instead.",
+          "Validate types early, for example parse ids with int() before they reach the database layer."
+        ],
+        "references": [
+          {
+            "title": "OWASP SQL Injection Prevention Cheat Sheet",
+            "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+          },
+          {
+            "title": "Python sqlite3: How to use placeholders to bind values",
+            "url": "https://docs.python.org/3/library/sqlite3.html#sqlite3-placeholders"
+          }
+        ]
+      },
+      "exploitability": "not_assessed"
+    }
+  ],
+  "warnings": []
+}
