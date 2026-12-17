@@ -221,3 +221,31 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---------------------------------------------------------------------------
+# Sentinel AI additions (everything above is GitHub's Python template)
+# ---------------------------------------------------------------------------
+
+# Local env files: only .env.example is committed
+.env.*
+!.env.example
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+
+# Local databases and scan artefacts
+*.sqlite
+*.sqlite3
+*.db
+/data/
+
+# Editors and OS
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
