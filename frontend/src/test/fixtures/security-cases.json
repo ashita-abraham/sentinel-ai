@@ -1,0 +1,74 @@
+{
+  "cases": [
+    {
+      "id": "sqli-001",
+      "app": "notes-app",
+      "title": "SQL injection in note search",
+      "summary": "search_notes pastes the owner and search term into the SQL text with an f-string, so a quote in the term can rewrite the query.",
+      "cwe_id": 89,
+      "cwe_url": "https://cwe.mitre.org/data/definitions/89.html",
+      "rule_id": "B608",
+      "file": "notes_app/store.py",
+      "function": "search_notes",
+      "sample_id": "notes-app-vulnerable",
+      "candidates": [
+        {
+          "id": "sqli-001-parameterized",
+          "name": "Bound parameters with escaped LIKE pattern",
+          "description": "Passes owner and term as bound parameters. The % wildcards are added to the parameter value, with %, _ and \\ in the term escaped.",
+          "origin": "bundled_reference",
+          "diff": "--- a/notes_app/store.py\n+++ b/notes_app/store.py\n@@ -41,11 +41,14 @@\n \n     def search_notes(self, owner: str, term: str) -> list[Note]:\n         \"\"\"Return the owner's notes whose title contains ``term``.\"\"\"\n-        # sqli-001: ``term`` comes from the user and is pasted into the SQL\n-        # text, so a quote in it ends the string literal and the rest is\n-        # parsed as SQL. ``' OR 1=1 --`` returns every user's notes.\n-        query = f\"SELECT id, owner, title, body FROM notes WHERE owner = '{owner}' AND title LIKE '%{term}%'\"\n-        rows = self._db.execute(query).fetchall()\n+        # Candidate fix: placeholders keep data and SQL separate. Wildcards go\n+        # into the parameter value; ESCAPE makes a literal % or _ match itself.\n+        escaped = term.replace(\"\\\\\", \"\\\\\\\\\").replace(\"%\", \"\\\\%\").replace(\"_\", \"\\\\_\")\n+        rows = self._db.execute(\n+            \"SELECT id, owner, title, body FROM notes \"\n+            \"WHERE owner = ? AND title LIKE ? ESCAPE '\\\\'\",\n+            (owner, f\"%{escaped}%\"),\n+        ).fetchall()\n         return [Note(*row) for row in rows]\n \n     def delete_note(self, owner: str, note_id: str) -> int:\n"
+        },
+        {
+          "id": "sqli-001-template-replace",
+          "name": "Constant query template filled with str.replace",
+          "description": "Moves the SQL into a module-level template constant and fills in owner and term with str.replace instead of an f-string.",
+          "origin": "bundled_reference",
+          "diff": "--- a/notes_app/store.py\n+++ b/notes_app/store.py\n@@ -16,6 +16,11 @@\n     body TEXT NOT NULL\n )\n \"\"\"\n+\n+SEARCH_TEMPLATE = (\n+    \"SELECT id, owner, title, body FROM notes \"\n+    \"WHERE owner = '{owner}' AND title LIKE '%{term}%'\"\n+)\n \n \n @dataclass(frozen=True)\n@@ -41,10 +46,8 @@\n \n     def search_notes(self, owner: str, term: str) -> list[Note]:\n         \"\"\"Return the owner's notes whose title contains ``term``.\"\"\"\n-        # sqli-001: ``term`` comes from the user and is pasted into the SQL\n-        # text, so a quote in it ends the string literal and the rest is\n-        # parsed as SQL. ``' OR 1=1 --`` returns every user's notes.\n-        query = f\"SELECT id, owner, title, body FROM notes WHERE owner = '{owner}' AND title LIKE '%{term}%'\"\n+        # Candidate fix: build the query from a constant template, not an f-string.\n+        query = SEARCH_TEMPLATE.replace(\"{owner}\", owner).replace(\"{term}\", term)\n         rows = self._db.execute(query).fetchall()\n         return [Note(*row) for row in rows]\n \n"
+        },
+        {
+          "id": "sqli-001-exact-match",
+          "name": "Bound parameters with an equality match",
+          "description": "Passes owner and term as bound parameters and compares the title with = instead of LIKE.",
+          "origin": "bundled_reference",
+          "diff": "--- a/notes_app/store.py\n+++ b/notes_app/store.py\n@@ -41,11 +41,11 @@\n \n     def search_notes(self, owner: str, term: str) -> list[Note]:\n         \"\"\"Return the owner's notes whose title contains ``term``.\"\"\"\n-        # sqli-001: ``term`` comes from the user and is pasted into the SQL\n-        # text, so a quote in it ends the string literal and the rest is\n-        # parsed as SQL. ``' OR 1=1 --`` returns every user's notes.\n-        query = f\"SELECT id, owner, title, body FROM notes WHERE owner = '{owner}' AND title LIKE '%{term}%'\"\n-        rows = self._db.execute(query).fetchall()\n+        # Candidate fix: pass both values as bound parameters.\n+        rows = self._db.execute(\n+            \"SELECT id, owner, title, body FROM notes WHERE owner = ? AND title = ?\",\n+            (owner, term),\n+        ).fetchall()\n         return [Note(*row) for row in rows]\n \n     def delete_note(self, owner: str, note_id: str) -> int:\n"
+        }
+      ]
+    },
+    {
+      "id": "sqli-002",
+      "app": "notes-app",
+      "title": "SQL injection in note deletion",
+      "summary": "delete_note %-formats the note id into the DELETE statement unquoted, so an id like 0 OR 1=1 widens the WHERE clause.",
+      "cwe_id": 89,
+      "cwe_url": "https://cwe.mitre.org/data/definitions/89.html",
+      "rule_id": "B608",
+      "file": "notes_app/store.py",
+      "function": "delete_note",
+      "sample_id": "notes-app-vulnerable",
+      "candidates": [
+        {
+          "id": "sqli-002-int-parameterized",
+          "name": "Integer validation with bound parameters",
+          "description": "Parses the id with int() (returning 0 for anything else), then passes owner and id as bound parameters.",
+          "origin": "bundled_reference",
+          "diff": "--- a/notes_app/store.py\n+++ b/notes_app/store.py\n@@ -50,10 +50,14 @@\n \n     def delete_note(self, owner: str, note_id: str) -> int:\n         \"\"\"Delete one of the owner's notes. Returns the number of rows deleted.\"\"\"\n-        # sqli-002: ``note_id`` arrives as text (for example from a URL) and is\n-        # %-formatted into the statement unquoted. ``0 OR 1=1`` turns the WHERE\n-        # clause into \"owner matches, or always true\" and deletes every note.\n-        statement = \"DELETE FROM notes WHERE owner = '%s' AND id = %s\" % (owner, note_id)\n-        cursor = self._db.execute(statement)\n+        # Candidate fix: validate the id as an integer, then bind both values.\n+        try:\n+            parsed_id = int(note_id)\n+        except ValueError:\n+            return 0\n+        cursor = self._db.execute(\n+            \"DELETE FROM notes WHERE owner = ? AND id = ?\",\n+            (owner, parsed_id),\n+        )\n         self._db.commit()\n         return cursor.rowcount\n"
+        },
+        {
+          "id": "sqli-002-quoted-id",
+          "name": "Quote the id inside the SQL text",
+          "description": "Keeps %-formatting but wraps the id in single quotes so it is compared as a literal value.",
+          "origin": "bundled_reference",
+          "diff": "--- a/notes_app/store.py\n+++ b/notes_app/store.py\n@@ -50,10 +50,8 @@\n \n     def delete_note(self, owner: str, note_id: str) -> int:\n         \"\"\"Delete one of the owner's notes. Returns the number of rows deleted.\"\"\"\n-        # sqli-002: ``note_id`` arrives as text (for example from a URL) and is\n-        # %-formatted into the statement unquoted. ``0 OR 1=1`` turns the WHERE\n-        # clause into \"owner matches, or always true\" and deletes every note.\n-        statement = \"DELETE FROM notes WHERE owner = '%s' AND id = %s\" % (owner, note_id)\n+        # Candidate fix: quote the id so it is treated as a literal value.\n+        statement = \"DELETE FROM notes WHERE owner = '%s' AND id = '%s'\" % (owner, note_id)\n         cursor = self._db.execute(statement)\n         self._db.commit()\n         return cursor.rowcount\n"
+        },
+        {
+          "id": "sqli-002-swapped-params",
+          "name": "Bound parameters without int validation",
+          "description": "Replaces %-formatting with a parameterized DELETE and passes the two values as a tuple.",
+          "origin": "bundled_reference",
+          "diff": "--- a/notes_app/store.py\n+++ b/notes_app/store.py\n@@ -50,10 +50,10 @@\n \n     def delete_note(self, owner: str, note_id: str) -> int:\n         \"\"\"Delete one of the owner's notes. Returns the number of rows deleted.\"\"\"\n-        # sqli-002: ``note_id`` arrives as text (for example from a URL) and is\n-        # %-formatted into the statement unquoted. ``0 OR 1=1`` turns the WHERE\n-        # clause into \"owner matches, or always true\" and deletes every note.\n-        statement = \"DELETE FROM notes WHERE owner = '%s' AND id = %s\" % (owner, note_id)\n-        cursor = self._db.execute(statement)\n+        # Candidate fix: pass both values as bound parameters.\n+        cursor = self._db.execute(\n+            \"DELETE FROM notes WHERE owner = ? AND id = ?\",\n+            (note_id, owner),\n+        )\n         self._db.commit()\n         return cursor.rowcount\n"
+        }
+      ]
+    }
+  ]
+}

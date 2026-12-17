@@ -11,6 +11,7 @@ import logging
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
@@ -58,6 +59,10 @@ class Scanner(Protocol):
     def scan(self, target: Path) -> ScanReport: ...
 
 
+# (sample id, sample source dir, finding file, finding line) -> security case id
+CaseResolver = Callable[[str, Path, str, int], str | None]
+
+
 class ScanBusyError(RuntimeError):
     pass
 
@@ -83,9 +88,17 @@ def sample_summary(sample: SampleApp) -> SampleSummary:
 
 
 class ScanService:
-    def __init__(self, *, samples_dir: Path, scanner: Scanner) -> None:
+    def __init__(
+        self,
+        *,
+        samples_dir: Path,
+        scanner: Scanner,
+        case_resolver: CaseResolver | None = None,
+    ) -> None:
         self._samples_dir = samples_dir
         self._scanner = scanner
+        # Links a finding to a verification case when Sentinel has one for it.
+        self._case_resolver = case_resolver
         self._lock = threading.Lock()
 
     def scan(self, sample_id: str) -> ScanResult:
@@ -111,7 +124,7 @@ class ScanService:
         duration_ms = round((time.perf_counter() - clock) * 1000)
 
         findings = sorted(
-            (self._enrich(raw, target) for raw in report.findings),
+            (self._enrich(sample, raw, target) for raw in report.findings),
             key=lambda f: (f.location.file, f.location.start_line, f.rule.rule_id),
         )
         counts = Counter(f.severity for f in findings)
@@ -137,12 +150,16 @@ class ScanService:
             warnings=report.warnings,
         )
 
-    def _enrich(self, raw: RawFinding, target: Path) -> Finding:
+    def _enrich(self, sample: SampleApp, raw: RawFinding, target: Path) -> Finding:
         guidance = GUIDANCE.get(raw.rule_id)
         evidence = read_evidence(target, raw)
-        flagged_text = " ".join(line.text.strip() for line in evidence if line.flagged)
+        case_id = (
+            self._case_resolver(sample.id, target, raw.file.as_posix(), raw.start_line)
+            if self._case_resolver
+            else None
+        )
         return Finding(
-            id=fingerprint(raw, flagged_text),
+            id=fingerprint(raw, flagged_text(evidence)),
             category=guidance.category if guidance else _UNSUPPORTED,
             # Bandit uses UNDEFINED for checks without a rating; map it to the
             # lowest level rather than inventing one.
@@ -170,7 +187,12 @@ class ScanService:
                 steps=[],
                 references=[],
             ),
+            verification_case_id=case_id,
         )
+
+
+def flagged_text(evidence: list[CodeLine]) -> str:
+    return " ".join(line.text.strip() for line in evidence if line.flagged)
 
 
 def fingerprint(raw: RawFinding, flagged_text: str) -> str:

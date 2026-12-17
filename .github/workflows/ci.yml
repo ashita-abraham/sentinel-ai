@@ -18,7 +18,7 @@ concurrency:
 # moved or compromised tag cannot change what runs here.
 jobs:
   backend:
-    name: Backend (ruff, mypy, pytest, sample scans, pip-audit)
+    name: Backend (ruff, mypy, pytest, sample scans, verification, pip-audit)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -44,6 +44,14 @@ jobs:
           uv run python -m sentinel_api.scanning notes-app-vulnerable > vulnerable.json
           uv run python -m sentinel_api.scanning notes-app-secure > secure.json
           python3 -c "import json; v = json.load(open('vulnerable.json')); s = json.load(open('secure.json')); print('vulnerable:', v['total_findings'], 'secure:', s['total_findings']); assert v['total_findings'] == 2 and s['total_findings'] == 0"
+      - name: Verify the bundled candidate patches end to end
+        run: |
+          for pair in sqli-001:sqli-001-parameterized:VERIFIED sqli-001:sqli-001-template-replace:REJECTED sqli-001:sqli-001-exact-match:REGRESSION sqli-002:sqli-002-int-parameterized:VERIFIED sqli-002:sqli-002-quoted-id:REJECTED sqli-002:sqli-002-swapped-params:REGRESSION; do
+            IFS=: read -r case candidate expected <<< "$pair"
+            verdict=$(uv run python -m sentinel_api.verification "$case" "$candidate" | python3 -c "import json, sys; print(json.load(sys.stdin)['verdict'])")
+            echo "$candidate: $verdict (expected $expected)"
+            test "$verdict" = "$expected"
+          done
       - name: Audit dependencies for known vulnerabilities
         run: uv run pip-audit --skip-editable
 

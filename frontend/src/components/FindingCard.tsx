@@ -1,20 +1,16 @@
 import type { Finding } from '../api/types';
+import { CodeEvidence } from './CodeEvidence';
 import { SeverityBadge } from './SeverityBadge';
+import { ExternalLink, SECONDARY_BUTTON } from './ui';
 
-function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer noopener"
-      className="text-accent underline-offset-2 hover:underline"
-    >
-      {children}
-    </a>
-  );
+interface Props {
+  finding: Finding;
+  /** Offered only for findings that have a security case with candidate patches. */
+  onVerify?: (finding: Finding) => void;
+  selected?: boolean;
 }
 
-export function FindingCard({ finding }: { finding: Finding }) {
+export function FindingCard({ finding, onVerify, selected = false }: Props) {
   const { location, rule, category } = finding;
   const range =
     location.endLine > location.startLine
@@ -23,7 +19,10 @@ export function FindingCard({ finding }: { finding: Finding }) {
   const headingId = `finding-${finding.id}`;
 
   return (
-    <article aria-labelledby={headingId} className="rounded-lg border border-panel-border bg-panel">
+    <article
+      aria-labelledby={headingId}
+      className={`rounded-lg border bg-panel ${selected ? 'border-accent/60' : 'border-panel-border'}`}
+    >
       <header className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-panel-border p-4">
         <SeverityBadge severity={finding.severity} />
         <div className="min-w-0 flex-1">
@@ -62,6 +61,12 @@ export function FindingCard({ finding }: { finding: Finding }) {
           </dd>
           <dt className="text-ink-muted">Exploitability</dt>
           <dd className="text-warn">Not verified</dd>
+          {finding.verificationCaseId && (
+            <>
+              <dt className="text-ink-muted">Case</dt>
+              <dd className="font-mono">{finding.verificationCaseId}</dd>
+            </>
+          )}
         </dl>
       </header>
 
@@ -77,29 +82,7 @@ export function FindingCard({ finding }: { finding: Finding }) {
         {finding.evidence.length > 0 && (
           <section aria-label="Evidence">
             <h4 className="mb-2 text-xs font-semibold tracking-wide text-ink-muted">EVIDENCE</h4>
-            <pre className="overflow-x-auto rounded-md border border-panel-border bg-surface py-2 font-mono text-[13px] leading-6">
-              <code>
-                {finding.evidence.map((line) => (
-                  <span
-                    key={line.number}
-                    data-flagged={line.flagged || undefined}
-                    className={`flex ${line.flagged ? 'bg-danger/10' : ''}`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`w-1 shrink-0 ${line.flagged ? 'bg-danger' : ''}`}
-                    />
-                    <span className="w-12 shrink-0 pr-3 text-right text-ink-muted select-none">
-                      {line.number}
-                    </span>
-                    <span className="pr-4 whitespace-pre">
-                      {line.text}
-                      {line.flagged && <span className="sr-only"> (flagged)</span>}
-                    </span>
-                  </span>
-                ))}
-              </code>
-            </pre>
+            <CodeEvidence lines={finding.evidence} />
           </section>
         )}
 
@@ -132,8 +115,20 @@ export function FindingCard({ finding }: { finding: Finding }) {
           </section>
         </div>
       </div>
-      <footer className="border-t border-panel-border px-4 py-2 font-mono text-xs text-ink-muted">
-        {finding.id}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-panel-border px-4 py-2">
+        <span className="font-mono text-xs text-ink-muted">{finding.id}</span>
+        {onVerify && finding.verificationCaseId && (
+          <button
+            type="button"
+            aria-pressed={selected}
+            onClick={() => {
+              onVerify(finding);
+            }}
+            className={`${SECONDARY_BUTTON} py-1.5 ${selected ? 'border-accent text-accent' : ''}`}
+          >
+            {selected ? 'Selected for verification' : 'Verify a fix'}
+          </button>
+        )}
       </footer>
     </article>
   );

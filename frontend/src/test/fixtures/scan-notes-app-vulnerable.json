@@ -1,5 +1,5 @@
 {
-  "scan_id": "ad2e6ff8-4e0f-4d74-b99a-570731a7ea89",
+  "scan_id": "3eb3db25-a0b2-4a9a-a6f7-475704a9953b",
   "status": "completed",
   "sample": {
     "id": "notes-app-vulnerable",
@@ -14,9 +14,9 @@
     "version": "1.9.4",
     "rules": ["B608"]
   },
-  "started_at": "2026-12-17T03:57:31.730403Z",
-  "completed_at": "2026-12-17T03:57:31.949339Z",
-  "duration_ms": 217,
+  "started_at": "2026-12-17T04:29:30.246793Z",
+  "completed_at": "2026-12-17T04:29:30.517773Z",
+  "duration_ms": 267,
   "files_scanned": 2,
   "total_findings": 2,
   "severity_counts": {
@@ -95,7 +95,8 @@
           }
         ]
       },
-      "exploitability": "not_assessed"
+      "exploitability": "not_assessed",
+      "verification_case_id": "sqli-001"
     },
     {
       "id": "F-d146bb810df5",
@@ -167,7 +168,8 @@
           }
         ]
       },
-      "exploitability": "not_assessed"
+      "exploitability": "not_assessed",
+      "verification_case_id": "sqli-002"
     }
   ],
   "warnings": []

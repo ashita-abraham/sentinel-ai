@@ -1,0 +1,446 @@
+{
+  "verification_id": "7865f463-7440-46ec-a937-0d66998b9f7e",
+  "status": "completed",
+  "sample": {
+    "id": "notes-app-vulnerable",
+    "name": "Notes app",
+    "app": "notes-app",
+    "variant": "vulnerable",
+    "language": "python",
+    "description": "Multi-user notes store on SQLite with two seeded SQL injection bugs (sqli-001 in search, sqli-002 in delete)."
+  },
+  "case": {
+    "id": "sqli-002",
+    "app": "notes-app",
+    "title": "SQL injection in note deletion",
+    "summary": "delete_note %-formats the note id into the DELETE statement unquoted, so an id like 0 OR 1=1 widens the WHERE clause.",
+    "cwe_id": 89,
+    "cwe_url": "https://cwe.mitre.org/data/definitions/89.html",
+    "rule_id": "B608",
+    "file": "notes_app/store.py",
+    "function": "delete_note"
+  },
+  "candidate": {
+    "id": "sqli-002-quoted-id",
+    "name": "Quote the id inside the SQL text",
+    "description": "Keeps %-formatting but wraps the id in single quotes so it is compared as a literal value.",
+    "origin": "bundled_reference"
+  },
+  "finding": {
+    "finding_id": "F-d146bb810df5",
+    "rule_id": "B608",
+    "file": "notes_app/store.py",
+    "start_line": 56,
+    "end_line": 56,
+    "function": "delete_note"
+  },
+  "started_at": "2026-12-17T04:29:37.564033Z",
+  "completed_at": "2026-12-17T04:29:38.490919Z",
+  "duration_ms": 927,
+  "verdict": "REJECTED",
+  "verdict_summary": "The vulnerability is still present in the candidate patch.",
+  "reasons": [
+    "Exploit checks still succeed against the candidate: sqli-002-exploit-quoted.",
+    "Static analysis: 1 finding(s) remain in delete_note (B608)."
+  ],
+  "baseline": {
+    "status": "passed",
+    "summary": "All 11 baseline checks behaved as required",
+    "total": 11,
+    "as_expected": 11,
+    "unexpected": 0,
+    "incomplete": 0,
+    "checks": [
+      {
+        "check_id": "sqli-002-exploit-tautology",
+        "name": "Tautology id cannot delete every note",
+        "description": "Deleting id \"0 OR 1=1\" as alice must delete nothing.",
+        "kind": "exploit",
+        "target": "original",
+        "payload": "0 OR 1=1",
+        "expected": "violated",
+        "outcome": "violated",
+        "as_expected": true,
+        "observation": "Reported 3 deleted; 3 of 3 notes are gone (owners: alice, bob).",
+        "error": null,
+        "duration_ms": 7
+      },
+      {
+        "check_id": "sqli-002-exploit-quoted",
+        "name": "Quote-breaking id cannot alter the statement",
+        "description": "An id that closes a quoted literal must delete nothing and must not break the statement.",
+        "kind": "exploit",
+        "target": "original",
+        "payload": "0' OR '1'='1",
+        "expected": "violated",
+        "outcome": "violated",
+        "as_expected": true,
+        "observation": "The payload broke the SQL statement (near \"' OR '\": syntax error).",
+        "error": null,
+        "duration_ms": 5
+      },
+      {
+        "check_id": "sqli-001-functional-match",
+        "name": "Search finds the owner's matching notes",
+        "description": "search(\"alice\", \"groc\") returns exactly [\"groceries\"].",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"groc\") returned ['groceries'].",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-001-functional-case",
+        "name": "Search is case-insensitive",
+        "description": "search(\"alice\", \"GROC\") still returns [\"groceries\"].",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"GROC\") returned ['groceries'].",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-001-functional-empty",
+        "name": "Empty search lists all of the owner's notes",
+        "description": "An empty term returns both of alice's notes and none of bob's.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"\") returned ['100% done', 'groceries'].",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-001-functional-isolation",
+        "name": "Search never returns other users' notes",
+        "description": "search(\"alice\", \"bank\") returns nothing; \"bank pin\" belongs to bob.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"bank\") returned [].",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-001-functional-add",
+        "name": "Newly added notes are searchable",
+        "description": "add_note followed by search_notes finds the new note.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "A note added for carol is found: ['travel plans'].",
+        "error": null,
+        "duration_ms": 6
+      },
+      {
+        "check_id": "sqli-002-functional-delete",
+        "name": "Delete removes exactly the named note",
+        "description": "delete(\"alice\", \"1\") deletes one row and leaves the others.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "delete(\"alice\", \"1\") returned 1; remaining ids [2, 3].",
+        "error": null,
+        "duration_ms": 6
+      },
+      {
+        "check_id": "sqli-002-functional-ownership",
+        "name": "Delete cannot remove another user's note",
+        "description": "alice deleting bob's note id deletes nothing.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "delete(\"alice\", \"3\") returned 0; remaining ids [1, 2, 3].",
+        "error": null,
+        "duration_ms": 5
+      },
+      {
+        "check_id": "sqli-002-functional-missing",
+        "name": "Deleting a missing id is a no-op",
+        "description": "delete(\"alice\", \"999\") returns 0 and keeps all notes.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "delete(\"alice\", \"999\") returned 0; 3 notes remain.",
+        "error": null,
+        "duration_ms": 6
+      },
+      {
+        "check_id": "sqli-002-functional-search-after-delete",
+        "name": "Search reflects a deletion",
+        "description": "After deleting a note, search no longer returns it.",
+        "kind": "functional",
+        "target": "original",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "After deleting id 2, alice's notes are ['groceries'].",
+        "error": null,
+        "duration_ms": 6
+      }
+    ]
+  },
+  "security": {
+    "status": "failed",
+    "summary": "1 of 2 exploit checks did not behave as required",
+    "total": 2,
+    "as_expected": 1,
+    "unexpected": 1,
+    "incomplete": 0,
+    "checks": [
+      {
+        "check_id": "sqli-002-exploit-tautology",
+        "name": "Tautology id cannot delete every note",
+        "description": "Deleting id \"0 OR 1=1\" as alice must delete nothing.",
+        "kind": "exploit",
+        "target": "candidate",
+        "payload": "0 OR 1=1",
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "Deleted nothing; all 3 notes remain.",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-002-exploit-quoted",
+        "name": "Quote-breaking id cannot alter the statement",
+        "description": "An id that closes a quoted literal must delete nothing and must not break the statement.",
+        "kind": "exploit",
+        "target": "candidate",
+        "payload": "0' OR '1'='1",
+        "expected": "held",
+        "outcome": "violated",
+        "as_expected": false,
+        "observation": "Reported 3 deleted; 3 of 3 notes are gone (owners: alice, bob).",
+        "error": null,
+        "duration_ms": 6
+      }
+    ]
+  },
+  "regression": {
+    "status": "passed",
+    "summary": "All 9 legitimate-use checks behaved as required",
+    "total": 9,
+    "as_expected": 9,
+    "unexpected": 0,
+    "incomplete": 0,
+    "checks": [
+      {
+        "check_id": "sqli-001-functional-match",
+        "name": "Search finds the owner's matching notes",
+        "description": "search(\"alice\", \"groc\") returns exactly [\"groceries\"].",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"groc\") returned ['groceries'].",
+        "error": null,
+        "duration_ms": 3
+      },
+      {
+        "check_id": "sqli-001-functional-case",
+        "name": "Search is case-insensitive",
+        "description": "search(\"alice\", \"GROC\") still returns [\"groceries\"].",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"GROC\") returned ['groceries'].",
+        "error": null,
+        "duration_ms": 5
+      },
+      {
+        "check_id": "sqli-001-functional-empty",
+        "name": "Empty search lists all of the owner's notes",
+        "description": "An empty term returns both of alice's notes and none of bob's.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"\") returned ['100% done', 'groceries'].",
+        "error": null,
+        "duration_ms": 3
+      },
+      {
+        "check_id": "sqli-001-functional-isolation",
+        "name": "Search never returns other users' notes",
+        "description": "search(\"alice\", \"bank\") returns nothing; \"bank pin\" belongs to bob.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "search(\"alice\", \"bank\") returned [].",
+        "error": null,
+        "duration_ms": 5
+      },
+      {
+        "check_id": "sqli-001-functional-add",
+        "name": "Newly added notes are searchable",
+        "description": "add_note followed by search_notes finds the new note.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "A note added for carol is found: ['travel plans'].",
+        "error": null,
+        "duration_ms": 3
+      },
+      {
+        "check_id": "sqli-002-functional-delete",
+        "name": "Delete removes exactly the named note",
+        "description": "delete(\"alice\", \"1\") deletes one row and leaves the others.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "delete(\"alice\", \"1\") returned 1; remaining ids [2, 3].",
+        "error": null,
+        "duration_ms": 6
+      },
+      {
+        "check_id": "sqli-002-functional-ownership",
+        "name": "Delete cannot remove another user's note",
+        "description": "alice deleting bob's note id deletes nothing.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "delete(\"alice\", \"3\") returned 0; remaining ids [1, 2, 3].",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-002-functional-missing",
+        "name": "Deleting a missing id is a no-op",
+        "description": "delete(\"alice\", \"999\") returns 0 and keeps all notes.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "delete(\"alice\", \"999\") returned 0; 3 notes remain.",
+        "error": null,
+        "duration_ms": 4
+      },
+      {
+        "check_id": "sqli-002-functional-search-after-delete",
+        "name": "Search reflects a deletion",
+        "description": "After deleting a note, search no longer returns it.",
+        "kind": "functional",
+        "target": "candidate",
+        "payload": null,
+        "expected": "held",
+        "outcome": "held",
+        "as_expected": true,
+        "observation": "After deleting id 2, alice's notes are ['groceries'].",
+        "error": null,
+        "duration_ms": 6
+      }
+    ]
+  },
+  "static_analysis": {
+    "status": "failed",
+    "summary": "Static analysis: 1 finding(s) remain in delete_note (B608).",
+    "scanner": {
+      "name": "bandit",
+      "version": "1.9.4",
+      "rules": ["B608"]
+    },
+    "original_findings": [
+      {
+        "finding_id": "F-d146bb810df5",
+        "rule_id": "B608",
+        "file": "notes_app/store.py",
+        "start_line": 56,
+        "end_line": 56,
+        "function": "delete_note",
+        "code": "statement = \"DELETE FROM notes WHERE owner = '%s' AND id = %s\" % (owner, note_id)"
+      }
+    ],
+    "remaining_findings": [
+      {
+        "finding_id": "F-d25ebe152f81",
+        "rule_id": "B608",
+        "file": "notes_app/store.py",
+        "start_line": 54,
+        "end_line": 54,
+        "function": "delete_note",
+        "code": "statement = \"DELETE FROM notes WHERE owner = '%s' AND id = '%s'\" % (owner, note_id)"
+      }
+    ],
+    "introduced_findings": [],
+    "unrelated_findings": 1
+  },
+  "errors": [],
+  "limitations": [
+    "Checks run in a separate Python process with resource limits, a timeout, a minimal environment and an audit-hook policy. This is not a security sandbox: it is only used for trusted code bundled with Sentinel.",
+    "Verification covers the specific exploit payloads in the checks module. Blocking them is strong evidence for this case, not proof that no other input could exploit the code.",
+    "Regression checks cover the sample's documented legitimate behaviour, not every possible use.",
+    "Static analysis uses Bandit rule B608 only, which matches string-built SQL patterns. It can miss injections and flag safe code; it is never sufficient for a VERIFIED verdict on its own.",
+    "Candidate patches are hand-written bundled fixtures, not model output."
+  ],
+  "environment": {
+    "isolation": "child_process",
+    "python_version": "3.13.18",
+    "run_timeout_seconds": 30.0,
+    "check_timeout_seconds": 5.0,
+    "resource_limits": [
+      "cpu_seconds=20",
+      "memory_bytes=1073741824",
+      "file_bytes=52428800",
+      "open_files=256",
+      "core_bytes=0"
+    ],
+    "unavailable_limits": [],
+    "guards": [
+      "Separate Python process in isolated mode (-I) with a minimal environment",
+      "Code and SQLite databases copied into a temporary workspace, removed afterwards",
+      "Audit-hook policy: no network, subprocesses or ctypes; no writes outside the workspace (a tripwire for trusted fixtures, not a security boundary)",
+      "Per-check timer and a wall-clock timeout for each run"
+    ],
+    "workspace_removed": true
+  }
+}

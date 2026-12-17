@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { RAW_SAMPLES, RAW_VULNERABLE_SCAN } from '../test/fixtures';
+import {
+  RAW_REPORTS,
+  RAW_SAMPLES,
+  RAW_SECURITY_CASES,
+  RAW_VULNERABLE_SCAN,
+} from '../test/fixtures';
 import { HttpApiClient, parseHealth } from './httpClient';
 import { ApiError } from './types';
 
@@ -141,5 +146,67 @@ describe('HttpApiClient scans', () => {
     const client = new HttpApiClient('/api', 1000, fetchMock);
 
     await expect(client.runScan('notes-app-vulnerable')).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('HttpApiClient verification', () => {
+  it('lists security cases for a sample', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(RAW_SECURITY_CASES));
+    const client = new HttpApiClient('/api', 1000, fetchMock);
+
+    const cases = await client.listSecurityCases('notes-app-vulnerable');
+    expect(cases).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/security-cases?sample_id=notes-app-vulnerable',
+      expect.any(Object),
+    );
+  });
+
+  it('POSTs ids only, as snake_case JSON, and parses the report', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(RAW_REPORTS['sqli-002-quoted-id']));
+    const client = new HttpApiClient('/api', 1000, fetchMock);
+
+    const report = await client.runVerification({
+      sampleId: 'notes-app-vulnerable',
+      caseId: 'sqli-002',
+      candidateId: 'sqli-002-quoted-id',
+    });
+    expect(report.verdict).toBe('REJECTED');
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('/api/verifications');
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBe(
+      JSON.stringify({
+        sample_id: 'notes-app-vulnerable',
+        case_id: 'sqli-002',
+        candidate_id: 'sqli-002-quoted-id',
+      }),
+    );
+  });
+
+  it.each([
+    [404, 'unknown_candidate'],
+    [429, 'verification_busy'],
+  ])('surfaces API error %i with its code', async (status, code) => {
+    const body = { error: { code, message: `msg ${code}` } };
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(body, status));
+    const client = new HttpApiClient('/api', 1000, fetchMock);
+
+    await expect(
+      client.runVerification({ sampleId: 'a', caseId: 'b', candidateId: 'c' }),
+    ).rejects.toMatchObject({ status, code, message: `msg ${code}` });
+  });
+
+  it('rejects a malformed report', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse({ status: 'completed', verdict: 'VERIFIED' }));
+    const client = new HttpApiClient('/api', 1000, fetchMock);
+
+    await expect(
+      client.runVerification({ sampleId: 'a', caseId: 'b', candidateId: 'c' }),
+    ).rejects.toBeInstanceOf(ApiError);
   });
 });

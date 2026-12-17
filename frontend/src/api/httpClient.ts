@@ -1,10 +1,20 @@
-import { parseErrorBody, parseHealth, parseSamples, parseScanResult } from './parse';
+import {
+  parseErrorBody,
+  parseHealth,
+  parseSamples,
+  parseScanResult,
+  parseSecurityCases,
+  parseVerificationReport,
+} from './parse';
 import {
   ApiError,
   type ApiClient,
   type HealthStatus,
   type SampleApp,
   type ScanResult,
+  type SecurityCaseDetail,
+  type VerificationReport,
+  type VerificationRequest,
 } from './types';
 
 export { parseHealth } from './parse';
@@ -12,6 +22,8 @@ export { parseHealth } from './parse';
 const DEFAULT_TIMEOUT_MS = 5000;
 // The backend stops Bandit after 60 s by default; leave headroom for the response.
 const SCAN_TIMEOUT_MS = 90_000;
+// A verification runs two scans and two check runs (30 s limit each by default).
+const VERIFY_TIMEOUT_MS = 180_000;
 const UNREACHABLE = 'Backend unreachable. Is the API running on 127.0.0.1:8000?';
 // The Vite dev proxy answers with a gateway error when the backend is down.
 // 502 and 504 are also real scan errors, so those are only "unreachable"
@@ -24,6 +36,7 @@ export class HttpApiClient implements ApiClient {
     private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
     private readonly fetchImpl: typeof fetch = (...args) => fetch(...args),
     private readonly scanTimeoutMs = SCAN_TIMEOUT_MS,
+    private readonly verifyTimeoutMs = VERIFY_TIMEOUT_MS,
   ) {}
 
   async getHealth(signal?: AbortSignal): Promise<HealthStatus> {
@@ -37,6 +50,27 @@ export class HttpApiClient implements ApiClient {
   async runScan(sampleId: string, signal?: AbortSignal): Promise<ScanResult> {
     const body = { sample_id: sampleId };
     return parseScanResult(await this.request('POST', '/scans', body, this.scanTimeoutMs, signal));
+  }
+
+  async listSecurityCases(sampleId: string, signal?: AbortSignal): Promise<SecurityCaseDetail[]> {
+    const query = new URLSearchParams({ sample_id: sampleId }).toString();
+    return parseSecurityCases(
+      await this.request('GET', `/security-cases?${query}`, undefined, this.timeoutMs, signal),
+    );
+  }
+
+  async runVerification(
+    request: VerificationRequest,
+    signal?: AbortSignal,
+  ): Promise<VerificationReport> {
+    const body = {
+      sample_id: request.sampleId,
+      case_id: request.caseId,
+      candidate_id: request.candidateId,
+    };
+    return parseVerificationReport(
+      await this.request('POST', '/verifications', body, this.verifyTimeoutMs, signal),
+    );
   }
 
   private async request(

@@ -78,29 +78,55 @@ def get_sample(sample_id: str) -> SampleApp:
 
 
 def resolve_sample_dir(samples_dir: Path, sample: SampleApp) -> Path:
-    """Return the sample's absolute source directory after safety checks.
+    """Return the sample's absolute source directory after safety checks."""
+    return check_tree(samples_dir, sample.source_dir, sample.id)
 
-    Defence in depth: ``source_dir`` is a constant, but the files on disk are
+
+def check_tree(samples_dir: Path, relative: PurePosixPath, label: str) -> Path:
+    """Resolve a directory named by the allowlist or catalog, after safety checks.
+
+    Defence in depth: ``relative`` is a constant, but the files on disk are
     not, so the resolved directory must sit inside ``samples_dir`` and the tree
-    must contain no symlinks (which could point a scanner outside it).
+    must contain no symlinks (which could point a scanner or the verifier
+    outside it) and stay under the size limits.
     """
-    try:
-        base = samples_dir.resolve(strict=True)
-        target = (base / sample.source_dir).resolve(strict=True)
-    except OSError as exc:
-        raise SampleUnavailableError(f"{sample.id}: directory not found") from exc
-    if not target.is_relative_to(base) or not target.is_dir():
-        raise SampleUnavailableError(f"{sample.id}: directory is outside the samples folder")
+    target = _resolve_inside(samples_dir, relative, label)
+    if not target.is_dir():
+        raise SampleUnavailableError(f"{label}: not a directory")
 
     file_count = 0
     total_bytes = 0
     for root, dirs, files in os.walk(target, followlinks=False):
         for name in (*dirs, *files):
             if os.path.islink(os.path.join(root, name)):
-                raise SampleUnavailableError(f"{sample.id}: contains a symbolic link")
+                raise SampleUnavailableError(f"{label}: contains a symbolic link")
         for name in files:
             file_count += 1
             total_bytes += os.path.getsize(os.path.join(root, name))
     if file_count > MAX_SAMPLE_FILES or total_bytes > MAX_SAMPLE_BYTES:
-        raise SampleUnavailableError(f"{sample.id}: exceeds the sample size limit")
+        raise SampleUnavailableError(f"{label}: exceeds the sample size limit")
+    return target
+
+
+def check_file(samples_dir: Path, relative: PurePosixPath, label: str) -> Path:
+    """Resolve a single regular file inside ``samples_dir`` (no symlink, size-capped)."""
+    unresolved = samples_dir / relative
+    if unresolved.is_symlink():
+        raise SampleUnavailableError(f"{label}: is a symbolic link")
+    target = _resolve_inside(samples_dir, relative, label)
+    if not target.is_file():
+        raise SampleUnavailableError(f"{label}: not a file")
+    if target.stat().st_size > MAX_SAMPLE_BYTES:
+        raise SampleUnavailableError(f"{label}: exceeds the sample size limit")
+    return target
+
+
+def _resolve_inside(samples_dir: Path, relative: PurePosixPath, label: str) -> Path:
+    try:
+        base = samples_dir.resolve(strict=True)
+        target = (base / relative).resolve(strict=True)
+    except OSError as exc:
+        raise SampleUnavailableError(f"{label}: not found") from exc
+    if not target.is_relative_to(base):
+        raise SampleUnavailableError(f"{label}: outside the samples folder")
     return target
