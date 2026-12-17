@@ -1,0 +1,28 @@
+# Developer shortcuts. Each target is a thin wrapper so the underlying
+# commands stay visible and can be run by hand.
+.PHONY: install dev-backend dev-frontend lint format test check
+
+install:  ## Install backend and frontend dependencies
+	cd backend && uv sync
+	cd frontend && pnpm install --frozen-lockfile
+
+dev-backend:  ## API on http://127.0.0.1:8000 (loopback only)
+	cd backend && uv run uvicorn sentinel_api.main:app --reload --host 127.0.0.1 --port 8000
+
+dev-frontend:  ## UI on http://127.0.0.1:5173, proxies /api to the backend
+	cd frontend && pnpm dev
+
+lint:  ## Linters, formatters (check mode) and type checkers
+	cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy
+	cd frontend && pnpm lint && pnpm format:check && pnpm typecheck
+
+format:  ## Apply formatters
+	cd backend && uv run ruff format . && uv run ruff check --fix .
+	cd frontend && pnpm format
+
+test:  ## Unit and API tests
+	cd backend && uv run pytest
+	cd frontend && pnpm test
+
+check: lint test  ## Everything CI runs except the audit and secret scan
+	cd frontend && pnpm build
