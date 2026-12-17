@@ -1,67 +1,88 @@
-import { ApiError, type ApiClient, type HealthStatus } from './types';
+import { parseErrorBody, parseHealth, parseSamples, parseScanResult } from './parse';
+import {
+  ApiError,
+  type ApiClient,
+  type HealthStatus,
+  type SampleApp,
+  type ScanResult,
+} from './types';
+
+export { parseHealth } from './parse';
 
 const DEFAULT_TIMEOUT_MS = 5000;
+// The backend stops Bandit after 60 s by default; leave headroom for the response.
+const SCAN_TIMEOUT_MS = 90_000;
 const UNREACHABLE = 'Backend unreachable. Is the API running on 127.0.0.1:8000?';
 // The Vite dev proxy answers with a gateway error when the backend is down.
+// 502 and 504 are also real scan errors, so those are only "unreachable"
+// when the body is not one of the API's own error objects.
 const GATEWAY_ERRORS = new Set([502, 503, 504]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-/** Responses are validated at runtime: a typed `fetch` is only a promise, not a check. */
-export function parseHealth(body: unknown): HealthStatus {
-  if (
-    isRecord(body) &&
-    body.status === 'ok' &&
-    body.service === 'sentinel-api' &&
-    typeof body.version === 'string' &&
-    typeof body.environment === 'string'
-  ) {
-    return {
-      status: 'ok',
-      service: 'sentinel-api',
-      version: body.version,
-      environment: body.environment,
-    };
-  }
-  throw new ApiError('Unexpected response from /api/health');
-}
 
 export class HttpApiClient implements ApiClient {
   constructor(
     private readonly baseUrl = '/api',
     private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
     private readonly fetchImpl: typeof fetch = (...args) => fetch(...args),
+    private readonly scanTimeoutMs = SCAN_TIMEOUT_MS,
   ) {}
 
   async getHealth(signal?: AbortSignal): Promise<HealthStatus> {
-    return parseHealth(await this.getJson('/health', signal));
+    return parseHealth(await this.request('GET', '/health', undefined, this.timeoutMs, signal));
   }
 
-  private async getJson(path: string, signal?: AbortSignal): Promise<unknown> {
-    const timeout = AbortSignal.timeout(this.timeoutMs);
+  async listSamples(signal?: AbortSignal): Promise<SampleApp[]> {
+    return parseSamples(await this.request('GET', '/samples', undefined, this.timeoutMs, signal));
+  }
+
+  async runScan(sampleId: string, signal?: AbortSignal): Promise<ScanResult> {
+    const body = { sample_id: sampleId };
+    return parseScanResult(await this.request('POST', '/scans', body, this.scanTimeoutMs, signal));
+  }
+
+  private async request(
+    method: 'GET' | 'POST',
+    path: string,
+    body: unknown,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.baseUrl}${path}`, {
-        headers: { Accept: 'application/json' },
+        method,
+        headers: {
+          Accept: 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
         signal: combined,
       });
     } catch (error) {
       if (signal?.aborted) throw error;
+      if (timeout.aborted) throw new ApiError('The request timed out.');
       throw new ApiError(UNREACHABLE);
     }
-    if (GATEWAY_ERRORS.has(response.status)) {
-      throw new ApiError(UNREACHABLE, response.status);
+
+    let json: unknown;
+    let isJson = true;
+    try {
+      json = (await response.json()) as unknown;
+    } catch {
+      isJson = false;
     }
+
     if (!response.ok) {
+      const apiError = isJson ? parseErrorBody(json) : null;
+      if (apiError) throw new ApiError(apiError.message, response.status, apiError.code);
+      if (GATEWAY_ERRORS.has(response.status)) throw new ApiError(UNREACHABLE, response.status);
+      if (response.status === 422) {
+        throw new ApiError('The backend rejected the request as invalid.', 422);
+      }
       throw new ApiError(`Request failed with HTTP ${String(response.status)}`, response.status);
     }
-    try {
-      return (await response.json()) as unknown;
-    } catch {
-      throw new ApiError('Backend returned a response that is not JSON');
-    }
+    if (!isJson) throw new ApiError('Backend returned a response that is not JSON');
+    return json;
   }
 }

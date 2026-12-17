@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError, type ApiClient, type HealthStatus } from './api/types';
 import { App } from './App';
+import { fakeClient as baseClient } from './test/fixtures';
 
 const HEALTHY: HealthStatus = {
   status: 'ok',
@@ -13,7 +14,7 @@ const HEALTHY: HealthStatus = {
 };
 
 function fakeClient(getHealth: ApiClient['getHealth']): ApiClient {
-  return { getHealth };
+  return baseClient({ getHealth });
 }
 
 describe('App', () => {

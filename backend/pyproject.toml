@@ -1,10 +1,11 @@
 [project]
 name = "sentinel-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "Sentinel AI backend: FastAPI service for scanning sample apps and verifying AI-proposed fixes."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "bandit>=1.9.4,<2",
     "fastapi>=0.168,<1",
     "pydantic-settings>=2.16,<3",
     "uvicorn>=0.58,<1",
@@ -45,5 +46,5 @@ python_version = "3.13"
 files = ["src", "tests"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "../samples"]
 addopts = "-ra --strict-markers"

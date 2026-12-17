@@ -10,3 +10,5 @@ are accepted; a later ADR supersedes an earlier one instead.
 | [0002](0002-monorepo-modular-monolith.md) | One repository, one backend process | Accepted |
 | [0003](0003-same-origin-api-and-client-seam.md) | Same-origin API access and an `ApiClient` seam in the frontend | Accepted |
 | [0004](0004-tooling-and-supply-chain.md) | Tooling, dependency management and supply-chain controls | Accepted |
+| [0005](0005-bandit-as-first-scanner.md) | Bandit as the first scanner, run as a guarded subprocess | Accepted |
+| [0006](0006-scan-trust-boundary.md) | Scan only allowlisted samples, synchronously, with no stored history | Accepted |
