@@ -1,11 +1,12 @@
 # sentinel-ai
 Evidence-based AI security remediation platform that detects vulnerabilities, proposes fixes, and validates them through reproducible security testing.
 
-> **Status: Milestone 2, static vulnerability detection.** Sentinel scans its
-> bundled sample apps with [Bandit](https://bandit.readthedocs.io/) and shows
-> each finding with evidence and remediation guidance. AI-proposed fixes and
-> exploit-based verification are **not implemented yet**. See the
-> [roadmap](#roadmap).
+> **Status: Milestone 3, evidence-based security fix verification.** Sentinel
+> scans its bundled sample apps with [Bandit](https://bandit.readthedocs.io/),
+> then verifies candidate fixes for a finding by reproducing the exploit on the
+> original code, re-running it against the patch, running regression checks and
+> rescanning. Candidate patches are hand-written reference fixtures;
+> **model-generated fixes are not implemented yet**. See the [roadmap](#roadmap).
 
 ## What works today
 
@@ -21,13 +22,22 @@ Evidence-based AI security remediation platform that detects vulnerabilities, pr
 - **A dashboard** to pick a sample, run a scan, and read the findings, with
   loading, error and empty states. Findings are labelled "detected, not
   verified": static analysis matches a pattern, it does not prove an exploit.
+- **Security fix verification.** Pick a finding, choose a candidate patch,
+  review its diff and run verification. Sentinel returns one of five verdicts
+  (VERIFIED, REJECTED, REGRESSION, INCONCLUSIVE, ERROR) with the evidence
+  behind it: which exploits reproduced on the original, which were blocked by
+  the patch, which legitimate-use checks passed, and what the rescan found.
+  A clean scan alone never produces VERIFIED: one bundled candidate silences
+  Bandit while the injection still works, and Sentinel rejects it.
+  [How verification works](docs/verification.md).
 
 ## What Sentinel will do
 
 Next, Sentinel will ask a **local** model (via Ollama) for a fix to a finding
-and then grade that fix: does it stop held-out exploits, keep regression tests
-passing and avoid breaking legitimate use? A clean scanner result is never
-presented as proof that code is secure.
+and grade it with the verifier that exists today. Generated code is untrusted,
+so it will need a static allowlist and stronger isolation before it runs
+([ADR 0008](docs/adr/0008-verification-execution-boundary.md)). A clean scanner
+result is never presented as proof that code is secure.
 
 v1 analyzes only the sample apps in `samples/`, never arbitrary repositories.
 [ADR 0001](docs/adr/0001-controlled-sample-apps.md) explains why.
@@ -117,6 +127,47 @@ Why Bandit and not Semgrep (yet), with measurements:
 [ADR 0005](docs/adr/0005-bandit-as-first-scanner.md). Security boundaries:
 [ADR 0006](docs/adr/0006-scan-trust-boundary.md).
 
+## Verifying a fix
+
+**In the browser:** scan *Notes app (vulnerable)*, then press **Verify a fix**
+on a finding. Choose a candidate patch, read its diff and press **Run
+verification**. A run takes under a second. Expected results:
+
+| Case | Candidate | Verdict |
+| --- | --- | --- |
+| sqli-001 | Bound parameters with escaped LIKE pattern | VERIFIED |
+| sqli-001 | Constant query template filled with str.replace | REJECTED (Bandit reports nothing; the exploit still works) |
+| sqli-001 | Bound parameters with an equality match | REGRESSION |
+| sqli-002 | Integer validation with bound parameters | VERIFIED |
+| sqli-002 | Quote the id inside the SQL text | REJECTED |
+| sqli-002 | Bound parameters without int validation | REGRESSION |
+
+**From the command line** (same code path as the API, prints the JSON report):
+
+```bash
+make verify CASE=sqli-001 CANDIDATE=sqli-001-template-replace
+make verify CASE=sqli-002 CANDIDATE=sqli-002-int-parameterized
+```
+
+### How verification works
+
+1. The request names a sample, a case and a candidate by **id**. Payloads,
+   code and paths are never accepted.
+2. Bandit scans the original and the candidate; findings are compared by
+   fingerprint and enclosing function.
+3. The case's exploit checks and the app's legitimate-use checks run against
+   the **original** code: the exploits must reproduce, or the result is
+   INCONCLUSIVE.
+4. The same checks run against the **candidate**: the exploits must be
+   blocked and legitimate use must still work.
+5. Ordered rules turn that evidence into a verdict
+   ([ADR 0007](docs/adr/0007-evidence-based-verification-verdicts.md)).
+
+Checks run in a separate Python process with copied code, temporary SQLite
+databases, resource limits, timeouts, a minimal environment and an audit-hook
+policy. That is **not a sandbox**; it is only used for trusted code bundled in
+this repository ([ADR 0008](docs/adr/0008-verification-execution-boundary.md)).
+
 Configuration is optional: copy `.env.example` to `backend/.env` to change
 defaults. Never commit a real `.env` file.
 
@@ -124,7 +175,7 @@ defaults. Never commit a real `.env` file.
 
 ```bash
 make lint    # ruff, mypy --strict, eslint, prettier, tsc
-make test    # pytest (backend + sample exploit tests) and vitest
+make test    # pytest (backend, sample exploit and verification tests) and vitest
 make check   # lint + test + production frontend build
 ```
 
@@ -148,10 +199,10 @@ pre-commit install
 | Milestone | Outcome | Status |
 | --- | --- | --- |
 | 1. Foundation | Backend, frontend, tests, CI | Done |
-| 2. Vulnerability detection | `notes-app` SQL injection sample with exploit tests; Bandit scan pipeline, API and dashboard | In review |
-| 3. More cases | Path traversal sample with Semgrep CE custom rules; persisted scan history (SQLite) | Planned |
-| 4. Verifier | Fixes graded against exploits, tests and rescans (mock fixes) | Planned |
-| 5. Local model fixes | Ollama-generated fixes, diff review, patch export | Planned |
+| 2. Vulnerability detection | `notes-app` SQL injection sample with exploit tests; Bandit scan pipeline, API and dashboard | Done |
+| 3. Fix verification | Candidate patches graded against reproduced exploits, regression checks and rescans (reference patches) | In review |
+| 4. Local model fixes | Ollama-generated fixes, diff review, patch export | Planned |
+| 5. More cases | Path traversal sample with Semgrep CE custom rules; persisted history (SQLite) | Planned |
 | 6. Benchmark and demo | Measured results, GitHub Pages demo with recorded runs | Planned |
 
 ## Known limitations
@@ -165,9 +216,16 @@ pre-commit install
   "verified exploitable".
 - **Severity and confidence are Bandit's own ratings**, reported unchanged.
   Bandit rates both seeded bugs as medium severity, low confidence.
-- **No AI and no fix verification yet.** Sentinel does not propose or apply
-  fixes in this milestone.
-- **Scans are not stored.** Each scan returns a fresh id; there is no history.
+- **No AI yet.** Candidate patches are six hand-written fixtures. Sentinel
+  does not generate or apply fixes to any repository.
+- **Verification is evidence, not proof.** Two exploit payloads per case and
+  nine legitimate-use checks. Blocking them does not prove that no other input
+  could exploit the code.
+- **Verification executes code without a sandbox.** Only trusted, bundled
+  fixtures are run, in a guarded child process (ADR 0008). The audit-hook
+  policy catches mistakes; it is not a security boundary.
+- **Scans and verifications are not stored.** Each returns a fresh id; there
+  is no history.
 - **Only bundled samples can be scanned**, by design (ADR 0001, ADR 0006).
 - No authentication: the app is a single-user local tool and listens on
   `127.0.0.1` only.

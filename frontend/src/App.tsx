@@ -4,9 +4,9 @@ import { StatusPanel } from './components/StatusPanel';
 
 const MILESTONES = [
   { name: 'Project foundation', state: 'Done' },
-  { name: 'Static vulnerability detection', state: 'In progress' },
-  { name: 'Verifier with mock fixes', state: 'Planned' },
-  { name: 'Local model fixes and review UI', state: 'Planned' },
+  { name: 'Static vulnerability detection', state: 'Done' },
+  { name: 'Security fix verification (reference patches)', state: 'In progress' },
+  { name: 'Local model fixes and review', state: 'Planned' },
   { name: 'Benchmark', state: 'Planned' },
 ] as const;
 
@@ -24,7 +24,7 @@ export function App({ client }: { client: ApiClient }) {
           <img src="/favicon.svg" alt="" className="h-7 w-7" />
           <span className="text-lg font-semibold">Sentinel AI</span>
           <span className="ml-auto rounded border border-panel-border px-2 py-0.5 font-mono text-xs text-ink-muted">
-            v0.2 · local
+            v0.3 · local
           </span>
         </div>
       </header>
@@ -32,9 +32,10 @@ export function App({ client }: { client: ApiClient }) {
       <main className="mx-auto max-w-6xl px-6 py-10">
         <h1 className="text-2xl font-semibold">Security analysis</h1>
         <p className="mt-2 max-w-3xl text-ink-muted">
-          Scan Sentinel&apos;s bundled sample apps with Bandit and inspect each finding with its
-          evidence and remediation guidance. AI-proposed fixes and exploit-based verification are
-          not built yet.
+          Scan Sentinel&apos;s bundled sample apps with Bandit, then verify candidate fixes for a
+          finding: Sentinel reproduces the exploit on the original code, re-runs it against the
+          patch, checks that legitimate behaviour still works and rescans. Candidate patches are
+          bundled reference fixtures; model-generated fixes are not built yet.
         </p>
 
         <div className="mt-8">

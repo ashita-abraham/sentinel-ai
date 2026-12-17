@@ -5,27 +5,26 @@ import { useSamples } from '../hooks/useSamples';
 import { useScan } from '../hooks/useScan';
 import { SampleSelector } from './SampleSelector';
 import { ScanResults } from './ScanResults';
-
-const BUTTON =
-  'rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
-
-function Spinner() {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-accent/30 border-t-accent motion-reduce:animate-none"
-    />
-  );
-}
+import { BUTTON, Spinner } from './ui';
+import { VerificationWorkspace } from './VerificationWorkspace';
 
 export function ScanWorkspace({ client }: { client: ApiClient }) {
   const { state: samplesState, reload } = useSamples(client);
   const { state: scan, run } = useScan(client);
   const [chosenId, setChosenId] = useState<string | null>(null);
+  const [verifyFindingId, setVerifyFindingId] = useState<string | null>(null);
 
   const samples = samplesState.kind === 'ok' ? samplesState.samples : [];
   const selectedId = chosenId ?? samples[0]?.id ?? '';
   const running = scan.kind === 'running';
+  const verifyFinding =
+    scan.kind === 'done'
+      ? scan.result.findings.find((f) => f.id === verifyFindingId && f.verificationCaseId)
+      : undefined;
+  const startScan = (sampleId: string) => {
+    setVerifyFindingId(null);
+    run(sampleId);
+  };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
@@ -68,7 +67,7 @@ export function ScanWorkspace({ client }: { client: ApiClient }) {
         <button
           type="button"
           onClick={() => {
-            run(selectedId);
+            startScan(selectedId);
           }}
           disabled={running || selectedId === ''}
           className={`${BUTTON} mt-4 flex w-full items-center justify-center gap-2 bg-accent text-surface hover:bg-accent/90`}
@@ -106,7 +105,7 @@ export function ScanWorkspace({ client }: { client: ApiClient }) {
             <button
               type="button"
               onClick={() => {
-                run(scan.sampleId);
+                startScan(scan.sampleId);
               }}
               className={`${BUTTON} mt-4 border border-panel-border hover:border-accent`}
             >
@@ -114,8 +113,30 @@ export function ScanWorkspace({ client }: { client: ApiClient }) {
             </button>
           </div>
         )}
-        {scan.kind === 'done' && <ScanResults result={scan.result} />}
+        {scan.kind === 'done' && (
+          <ScanResults
+            result={scan.result}
+            selectedFindingId={verifyFinding?.id ?? null}
+            onVerify={(finding) => {
+              setVerifyFindingId(finding.id);
+            }}
+          />
+        )}
       </div>
+
+      {scan.kind === 'done' && verifyFinding && (
+        <div className="lg:col-span-2">
+          <VerificationWorkspace
+            key={verifyFinding.id}
+            client={client}
+            sampleId={scan.result.sample.id}
+            finding={verifyFinding}
+            onClose={() => {
+              setVerifyFindingId(null);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

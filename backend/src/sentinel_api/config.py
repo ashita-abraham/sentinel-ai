@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     # Hard limits for one scanner run.
     scan_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     scan_max_report_bytes: int = Field(default=5_000_000, gt=0, le=50_000_000)
+    # Hard limits for one verification. Each of the two check runs (original
+    # code and candidate patch) gets the run timeout; each check gets the
+    # check timeout.
+    verify_run_timeout_seconds: float = Field(default=30.0, gt=0, le=600)
+    verify_check_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    verify_max_report_bytes: int = Field(default=1_000_000, gt=0, le=50_000_000)
 
 
 @lru_cache

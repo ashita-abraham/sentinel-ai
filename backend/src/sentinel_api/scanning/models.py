@@ -93,9 +93,14 @@ class Finding(BaseModel):
     evidence: list[CodeLine]
     explanation: str
     remediation: Remediation
-    # Static analysis reports code patterns. Whether a finding is actually
-    # exploitable is a separate question Sentinel has not answered yet.
+    # Static analysis reports code patterns. A scan never assesses whether a
+    # finding is exploitable; the verification workflow does that per case.
     exploitability: Literal["not_assessed"] = "not_assessed"
+    verification_case_id: str | None = Field(
+        default=None,
+        description="Seeded security case this finding belongs to, if Sentinel has "
+        "verification checks and candidate patches for it",
+    )
 
 
 SeverityCounts = dict[Severity, int]

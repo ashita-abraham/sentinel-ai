@@ -8,6 +8,9 @@ variants share the same interface and legitimate behaviour:
 | `vulnerable/notes_app/store.py` | Contains the seeded bugs below | `notes-app-vulnerable` |
 | `secure/notes_app/store.py` | Same code with both bugs fixed | `notes-app-secure` |
 | `tests/test_notes_store.py` | Ground truth: behaviour and exploit tests | not scanned |
+| `tests/test_security_cases.py` | Cases A–D, using the verifier's own checks | not scanned |
+| `verification/checks.py` | Exploit and legitimate-use checks shared by the tests and the verifier | not scanned |
+| `candidates/` | Six hand-written candidate patches ([README](candidates/README.md)) | not scanned |
 
 ## Seeded cases
 
@@ -24,6 +27,11 @@ Run with the backend suite (`make test`, or `cd backend && uv run pytest ../samp
 - each payload **succeeds** against `vulnerable/`, so the bugs are real and
   exploitable, not just patterns a scanner dislikes;
 - each payload **fails** against `secure/`.
+
+`test_security_cases.py` repeats this with the shared checks the verifier
+runs, per case: (A) legitimate behaviour on both variants, (B) every exploit
+check violated by `vulnerable/`, (C) every exploit check held by `secure/`,
+(D) every legitimate-use check held by `secure/`.
 
 Scanner expectations live in `backend/tests/test_bandit_scanner.py` and
 `test_scans_api.py`: Bandit must report B608 on exactly the two seeded lines in

@@ -7,14 +7,27 @@
  */
 import {
   ApiError,
+  type CandidateDetail,
+  type CandidatePatch,
+  type CheckOutcome,
+  type CheckResult,
   type CodeLine,
   type Confidence,
   type Finding,
   type HealthStatus,
   type SampleApp,
   type ScanResult,
+  type SecurityCase,
+  type SecurityCaseDetail,
   type Severity,
+  type Stage,
+  type StageStatus,
+  type StaticAnalysis,
+  type StaticFinding,
+  type StaticStatus,
   type Variant,
+  type Verdict,
+  type VerificationReport,
 } from './types';
 
 type Json = Record<string, unknown>;
@@ -167,6 +180,7 @@ function readFinding(value: unknown, at: string): Finding {
       }),
     },
     exploitability: 'not_assessed',
+    verificationCaseId: nullable(o, 'verification_case_id', (c, k) => str(c, k, at)),
   };
 }
 
@@ -213,4 +227,230 @@ export function parseErrorBody(body: unknown): { code: string; message: string }
   if (typeof error !== 'object' || error === null) return null;
   const { code, message } = error as Json;
   return typeof code === 'string' && typeof message === 'string' ? { code, message } : null;
+}
+
+// --- Security cases and verification reports ---------------------------------
+
+function bool(o: Json, key: string, at: string): boolean {
+  const v = o[key];
+  if (typeof v === 'boolean') return v;
+  throw new ShapeError(`${at}.${key}: expected boolean`);
+}
+
+function num(o: Json, key: string, at: string): number {
+  const v = o[key];
+  if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return v;
+  throw new ShapeError(`${at}.${key}: expected non-negative number`);
+}
+
+const VERDICTS = [
+  'VERIFIED',
+  'REJECTED',
+  'REGRESSION',
+  'INCONCLUSIVE',
+  'ERROR',
+] as const satisfies readonly Verdict[];
+const OUTCOMES = [
+  'held',
+  'violated',
+  'error',
+  'timeout',
+  'not_run',
+] as const satisfies readonly CheckOutcome[];
+const STAGE_STATUSES = [
+  'passed',
+  'failed',
+  'incomplete',
+  'not_run',
+] as const satisfies readonly StageStatus[];
+const STATIC_STATUSES = [
+  'passed',
+  'failed',
+  'error',
+  'not_run',
+] as const satisfies readonly StaticStatus[];
+
+function readCandidate(o: Json, at: string): CandidatePatch {
+  if (o.origin !== 'bundled_reference') throw new ShapeError(`${at}.origin: unexpected value`);
+  return {
+    id: str(o, 'id', at),
+    name: str(o, 'name', at),
+    description: str(o, 'description', at),
+    origin: 'bundled_reference',
+  };
+}
+
+function readCase(o: Json, at: string): SecurityCase {
+  return {
+    id: str(o, 'id', at),
+    app: str(o, 'app', at),
+    title: str(o, 'title', at),
+    summary: str(o, 'summary', at),
+    cweId: int(o, 'cwe_id', at, 1),
+    cweUrl: url(o, 'cwe_url', at),
+    ruleId: str(o, 'rule_id', at),
+    file: str(o, 'file', at),
+    function: str(o, 'function', at),
+  };
+}
+
+export function parseSecurityCases(body: unknown): SecurityCaseDetail[] {
+  return guard('/api/security-cases', () =>
+    arr(obj(body, 'body'), 'cases', 'body', (value, at): SecurityCaseDetail => {
+      const o = obj(value, at);
+      return {
+        ...readCase(o, at),
+        sampleId: str(o, 'sample_id', at),
+        candidates: arr(o, 'candidates', at, (c, p): CandidateDetail => {
+          const co = obj(c, p);
+          return { ...readCandidate(co, p), diff: str(co, 'diff', p) };
+        }),
+      };
+    }),
+  );
+}
+
+function readCheck(value: unknown, at: string): CheckResult {
+  const o = obj(value, at);
+  const outcome = oneOf(o, 'outcome', OUTCOMES, at);
+  const expected = oneOf(o, 'expected', ['held', 'violated'] as const, at);
+  const asExpected = bool(o, 'as_expected', at);
+  // The flag is derived data: refuse a report where it contradicts the outcome.
+  if (asExpected !== (outcome === expected)) {
+    throw new ShapeError(`${at}.as_expected: inconsistent with outcome`);
+  }
+  return {
+    checkId: str(o, 'check_id', at),
+    name: str(o, 'name', at),
+    description: str(o, 'description', at),
+    kind: oneOf(o, 'kind', ['exploit', 'functional'] as const, at),
+    target: oneOf(o, 'target', ['original', 'candidate'] as const, at),
+    payload: nullable(o, 'payload', (c, k) => str(c, k, at)),
+    expected,
+    outcome,
+    asExpected,
+    observation: str(o, 'observation', at),
+    error: nullable(o, 'error', (c, k) => str(c, k, at)),
+    durationMs: nullable(o, 'duration_ms', (c, k) => int(c, k, at)),
+  };
+}
+
+function readStage(value: unknown, at: string): Stage {
+  const o = obj(value, at);
+  const checks = arr(o, 'checks', at, readCheck);
+  const total = int(o, 'total', at);
+  if (total !== checks.length) throw new ShapeError(`${at}.total: does not match checks`);
+  return {
+    status: oneOf(o, 'status', STAGE_STATUSES, at),
+    summary: str(o, 'summary', at),
+    total,
+    asExpected: int(o, 'as_expected', at),
+    unexpected: int(o, 'unexpected', at),
+    incomplete: int(o, 'incomplete', at),
+    checks,
+  };
+}
+
+function readStaticFinding(value: unknown, at: string): StaticFinding {
+  const o = obj(value, at);
+  return {
+    findingId: str(o, 'finding_id', at),
+    ruleId: str(o, 'rule_id', at),
+    file: str(o, 'file', at),
+    startLine: int(o, 'start_line', at, 1),
+    endLine: int(o, 'end_line', at, 1),
+    function: nullable(o, 'function', (c, k) => str(c, k, at)),
+    code: str(o, 'code', at),
+  };
+}
+
+function readStatic(value: unknown, at: string): StaticAnalysis {
+  const o = obj(value, at);
+  const scanner =
+    o.scanner === null
+      ? null
+      : (() => {
+          const s = obj(o.scanner, `${at}.scanner`);
+          return {
+            name: str(s, 'name', at),
+            version: str(s, 'version', at),
+            rules: strings(s, 'rules', at),
+          };
+        })();
+  return {
+    status: oneOf(o, 'status', STATIC_STATUSES, at),
+    summary: str(o, 'summary', at),
+    scanner,
+    originalFindings: arr(o, 'original_findings', at, readStaticFinding),
+    remainingFindings: arr(o, 'remaining_findings', at, readStaticFinding),
+    introducedFindings: arr(o, 'introduced_findings', at, readStaticFinding),
+    unrelatedFindings: int(o, 'unrelated_findings', at),
+  };
+}
+
+/** The verdict must be consistent with the evidence it claims to summarise. */
+function checkConsistency(report: VerificationReport): void {
+  if (report.verdict !== 'VERIFIED') return;
+  const stagesPassed = [report.baseline, report.security, report.regression].every(
+    (stage) => stage.status === 'passed' && stage.total > 0,
+  );
+  if (!stagesPassed || report.staticAnalysis.status !== 'passed') {
+    throw new ShapeError('body.verdict: VERIFIED without passing evidence');
+  }
+}
+
+export function parseVerificationReport(body: unknown): VerificationReport {
+  return guard('/api/verifications', () => {
+    const o = obj(body, 'body');
+    if (o.status !== 'completed') throw new ShapeError('body.status: unexpected value');
+    const env = obj(o.environment, 'environment');
+    if (env.isolation !== 'child_process') {
+      throw new ShapeError('environment.isolation: unexpected value');
+    }
+    const finding =
+      o.finding === null
+        ? null
+        : (() => {
+            const f = obj(o.finding, 'finding');
+            return {
+              findingId: str(f, 'finding_id', 'finding'),
+              ruleId: str(f, 'rule_id', 'finding'),
+              file: str(f, 'file', 'finding'),
+              startLine: int(f, 'start_line', 'finding', 1),
+              endLine: int(f, 'end_line', 'finding', 1),
+              function: nullable(f, 'function', (c, k) => str(c, k, 'finding')),
+            };
+          })();
+    const report: VerificationReport = {
+      verificationId: str(o, 'verification_id', 'body'),
+      sample: readSample(o.sample, 'sample'),
+      case: readCase(obj(o.case, 'case'), 'case'),
+      candidate: readCandidate(obj(o.candidate, 'candidate'), 'candidate'),
+      finding,
+      startedAt: str(o, 'started_at', 'body'),
+      completedAt: str(o, 'completed_at', 'body'),
+      durationMs: int(o, 'duration_ms', 'body'),
+      verdict: oneOf(o, 'verdict', VERDICTS, 'body'),
+      verdictSummary: str(o, 'verdict_summary', 'body'),
+      reasons: strings(o, 'reasons', 'body'),
+      baseline: readStage(o.baseline, 'baseline'),
+      security: readStage(o.security, 'security'),
+      regression: readStage(o.regression, 'regression'),
+      staticAnalysis: readStatic(o.static_analysis, 'static_analysis'),
+      errors: strings(o, 'errors', 'body'),
+      limitations: strings(o, 'limitations', 'body'),
+      environment: {
+        isolation: 'child_process',
+        pythonVersion: nullable(env, 'python_version', (c, k) => str(c, k, 'environment')),
+        runTimeoutSeconds: num(env, 'run_timeout_seconds', 'environment'),
+        checkTimeoutSeconds: num(env, 'check_timeout_seconds', 'environment'),
+        resourceLimits: strings(env, 'resource_limits', 'environment'),
+        unavailableLimits: strings(env, 'unavailable_limits', 'environment'),
+        guards: strings(env, 'guards', 'environment'),
+        workspaceRemoved: bool(env, 'workspace_removed', 'environment'),
+      },
+    };
+    checkConsistency(report);
+    return report;
+  });
 }

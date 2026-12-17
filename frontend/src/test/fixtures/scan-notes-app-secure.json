@@ -1,5 +1,5 @@
 {
-  "scan_id": "c6409543-0a50-4b6f-b451-b7fdeb9974e6",
+  "scan_id": "be9d2414-7143-4b2a-ba2a-6ddaa07eab09",
   "status": "completed",
   "sample": {
     "id": "notes-app-secure",
@@ -14,9 +14,9 @@
     "version": "1.9.4",
     "rules": ["B608"]
   },
-  "started_at": "2026-12-17T03:57:32.362160Z",
-  "completed_at": "2026-12-17T03:57:32.529495Z",
-  "duration_ms": 166,
+  "started_at": "2026-12-17T04:29:31.022134Z",
+  "completed_at": "2026-12-17T04:29:31.240614Z",
+  "duration_ms": 217,
   "files_scanned": 2,
   "total_findings": 0,
   "severity_counts": {

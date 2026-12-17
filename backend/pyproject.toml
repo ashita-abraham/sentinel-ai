@@ -1,6 +1,6 @@
 [project]
 name = "sentinel-api"
-version = "0.2.0"
+version = "0.3.0"
 description = "Sentinel AI backend: FastAPI service for scanning sample apps and verifying AI-proposed fixes."
 readme = "README.md"
 requires-python = ">=3.13"

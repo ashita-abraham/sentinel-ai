@@ -92,6 +92,8 @@ def test_scan_of_vulnerable_sample_returns_real_findings(client: TestClient) -> 
     store = "notes-app/vulnerable/notes_app/store.py"
     lines = [f.location.start_line for f in result.findings]
     assert lines == [line_of(store, 'query = f"SELECT'), line_of(store, 'statement = "DELETE')]
+    # Each seeded finding is linked to the security case that can verify a fix for it.
+    assert [f.verification_case_id for f in result.findings] == ["sqli-001", "sqli-002"]
 
     for finding in result.findings:
         assert finding.category.id == "sql-injection"
